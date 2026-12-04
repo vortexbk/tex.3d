@@ -30,4 +30,4 @@ jobs:
       - name: Install clean dependencies
         run: npm install
       - name: Build application
-        run: npm run build
+        run: node ./node_modules/vite/bin/vite.js build
