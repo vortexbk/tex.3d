@@ -18,8 +18,8 @@ const characterPresets = [
 {name:'Knight',bodyShape:'box',headShape:'sphere',armShape:'cylinder',legShape:'box',bodyColor:'#65758e',headColor:'#d2a27a',limbColor:'#39475f',accentColor:'#d7b46a'}
 ];
 function App(){
- const mount=useRef(null), sceneRef=useRef(null), cameraRef=useRef(null), rendererRef=useRef(null), orbitRef=useRef(null), transformRef=useRef(null), objectsRef=useRef([]), selectedRef=useRef(null), mixerRef=useRef(null), clockRef=useRef(new THREE.Clock()), gridRef=useRef(null), keysRef=useRef({}), frameRef=useRef(1), gameActiveRef=useRef(false), moveKeysRef=useRef({}), characterRef=useRef(null), verticalVelocityRef=useRef(0), cameraModeRef=useRef('third'), fileInputRef=useRef(null), modelInputRef=useRef(null), menuRef=useRef(null), historyRef=useRef({past:[],future:[]}), clipboardRef=useRef(null), projectRef=useRef('Untitled Project');
- const [objects,setObjects]=useState([]),[selected,setSelected]=useState(null),[tool,setTool]=useState('translate'),[mode,setMode]=useState('solid'),[tab,setTab]=useState('object'),[frame,setFrame]=useState(1),[playing,setPlaying]=useState(false),[keys,setKeys]=useState({}),[project,setProject]=useState('Untitled Project'),[showGrid,setShowGrid]=useState(true),[search,setSearch]=useState(''),[workspaceMode,setWorkspaceMode]=useState('model'),[gameActive,setGameActive]=useState(false),[cameraMode,setCameraMode]=useState('third'),[activeMenu,setActiveMenu]=useState(null),[historyVersion,setHistoryVersion]=useState(0),[libraryTab,setLibraryTab]=useState('characters'),[characterConfig,setCharacterConfig]=useState({name:'My Character',bodyShape:'capsule',headShape:'sphere',armShape:'capsule',legShape:'capsule',bodyColor:'#4b92c8',headColor:'#d5a078',limbColor:'#34475d',accentColor:'#e4e8ef',height:1});projectRef.current=project;
+ const mount=useRef(null), sceneRef=useRef(null), cameraRef=useRef(null), rendererRef=useRef(null), orbitRef=useRef(null), transformRef=useRef(null), objectsRef=useRef([]), selectedRef=useRef(null), mixerRef=useRef(null), clockRef=useRef(new THREE.Clock()), gridRef=useRef(null), keysRef=useRef({}), frameRef=useRef(1), gameActiveRef=useRef(false), moveKeysRef=useRef({}), characterRef=useRef(null), verticalVelocityRef=useRef(0), groundedRef=useRef(true), cameraModeRef=useRef('third'), physicsEnabledRef=useRef(true), fileInputRef=useRef(null), modelInputRef=useRef(null), menuRef=useRef(null), historyRef=useRef({past:[],future:[]}), clipboardRef=useRef(null), projectRef=useRef('Untitled Project');
+ const [objects,setObjects]=useState([]),[selected,setSelected]=useState(null),[tool,setTool]=useState('translate'),[mode,setMode]=useState('solid'),[tab,setTab]=useState('object'),[frame,setFrame]=useState(1),[playing,setPlaying]=useState(false),[keys,setKeys]=useState({}),[project,setProject]=useState('Untitled Project'),[showGrid,setShowGrid]=useState(true),[search,setSearch]=useState(''),[workspaceMode,setWorkspaceMode]=useState('model'),[gameActive,setGameActive]=useState(false),[cameraMode,setCameraMode]=useState('third'),[physicsEnabled,setPhysicsEnabled]=useState(true),[activeMenu,setActiveMenu]=useState(null),[historyVersion,setHistoryVersion]=useState(0),[libraryTab,setLibraryTab]=useState('characters'),[characterConfig,setCharacterConfig]=useState({name:'My Character',bodyShape:'capsule',headShape:'sphere',armShape:'capsule',legShape:'capsule',bodyColor:'#4b92c8',headColor:'#d5a078',limbColor:'#34475d',accentColor:'#e4e8ef',height:1});projectRef.current=project;
  useEffect(()=>{if(!activeMenu)return;const onPointerDown=e=>{if(!menuRef.current?.contains(e.target))setActiveMenu(null)};const onKeyDown=e=>{if(e.key==='Escape')setActiveMenu(null)};document.addEventListener('pointerdown',onPointerDown);window.addEventListener('keydown',onKeyDown);return()=>{document.removeEventListener('pointerdown',onPointerDown);window.removeEventListener('keydown',onKeyDown)}},[activeMenu]);
  const sync=()=>{const list=objectsRef.current.map(o=>{let m=null;o.traverse?.(child=>{if(!m&&child.isMesh&&child.material)m=Array.isArray(child.material)?child.material[0]:child.material;});m=m||o.material;return {id:o.userData.id,name:o.name,type:o.userData.kind,visible:o.visible,position:o.position.toArray(),rotation:o.rotation.toArray().slice(0,3),scale:o.scale.toArray(),color:m?.color?'#'+m.color.getHexString():'#8b79d6',metalness:m?.metalness||0,roughness:m?.roughness??.7};});setObjects(list);};
  useEffect(()=>{
@@ -33,8 +33,87 @@ function App(){
   const tc=new TransformControls(camera,renderer.domElement);tc.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;if(e.value)pushHistory()});tc.addEventListener('objectChange',sync);scene.add(tc.getHelper());transformRef.current=tc;
   const geometry=new THREE.BoxGeometry(2,2,2),mat=new THREE.MeshStandardMaterial({color:'#d87538',metalness:.18,roughness:.38});const cube=new THREE.Mesh(geometry,mat);cube.name='Cube';cube.userData={id:crypto.randomUUID(),kind:'Cube'};cube.castShadow=true;cube.position.y=1;scene.add(cube);objectsRef.current=[cube];selectedRef.current=cube;tc.attach(cube);setSelected(cube.userData.id);sync();
   const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();renderer.domElement.addEventListener('pointerdown',e=>{if(tc.dragging)return;const r=renderer.domElement.getBoundingClientRect();pointer.x=((e.clientX-r.left)/r.width)*2-1;pointer.y=-((e.clientY-r.top)/r.height)*2+1;raycaster.setFromCamera(pointer,camera);const hits=raycaster.intersectObjects(objectsRef.current,true);if(hits.length){let target=hits[0].object;while(target.parent&&target.parent!==scene)target=target.parent;selectObject(objectsRef.current.includes(target)?target:null)}else{selectObject(null)}});
-  let raf;const animate=()=>{raf=requestAnimationFrame(animate);const dt=Math.min(clockRef.current.getDelta(),.05);if(playing){setFrame(f=>f>=250?1:f+1);applyAnimation();}if(gameActiveRef.current&&characterRef.current){const k=moveKeysRef.current;const speed=(k.Shift?8:4.5)*dt;const forward=new THREE.Vector3(-Math.sin(camera.rotation.y),0,-Math.cos(camera.rotation.y));const right=new THREE.Vector3(Math.cos(camera.rotation.y),0,-Math.sin(camera.rotation.y));const move=new THREE.Vector3();if(k.KeyW||k.ArrowUp)move.add(forward);if(k.KeyS||k.ArrowDown)move.sub(forward);if(k.KeyD||k.ArrowRight)move.add(right);if(k.KeyA||k.ArrowLeft)move.sub(right);if(move.lengthSq())move.normalize().multiplyScalar(speed);characterRef.current.position.add(move);if(move.lengthSq())characterRef.current.rotation.y=Math.atan2(-move.x,-move.z);verticalVelocityRef.current-=18*dt;characterRef.current.position.y+=verticalVelocityRef.current*dt;if(characterRef.current.position.y<0){characterRef.current.position.y=0;verticalVelocityRef.current=0;}if(cameraModeRef.current==='third'){const target=characterRef.current.position.clone().add(new THREE.Vector3(0,2.2,0));const desired=target.clone().add(new THREE.Vector3(0,4,8));camera.position.lerp(desired,.12);camera.lookAt(target);}else{const head=characterRef.current.position.clone().add(new THREE.Vector3(0,1.55,0));camera.position.copy(head);camera.rotation.set(0,characterRef.current.rotation.y,0);}}orbit.update();renderer.render(scene,camera)};animate();
-  const onKeyDown=e=>{if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight'].includes(e.code)){e.preventDefault();moveKeysRef.current[e.code==='ShiftLeft'||e.code==='ShiftRight'?'Shift':e.code]=true;if(e.code==='Space'&&gameActiveRef.current&&characterRef.current&&characterRef.current.position.y<=0.01)verticalVelocityRef.current=7.5;}};const onKeyUp=e=>{moveKeysRef.current[e.code==='ShiftLeft'||e.code==='ShiftRight'?'Shift':e.code]=false;};window.addEventListener('keydown',onKeyDown);window.addEventListener('keyup',onKeyUp);
+  let raf;const animate=()=>{raf=requestAnimationFrame(animate);const dt=Math.min(clockRef.current.getDelta(),.05);if(playing){setFrame(f=>f>=250?1:f+1);applyAnimation();}if(gameActiveRef.current&&characterRef.current){
+   const player=characterRef.current,k=moveKeysRef.current;
+   const speed=(k.Shift?8:4.5)*dt;
+   const forward=new THREE.Vector3(-Math.sin(camera.rotation.y),0,-Math.cos(camera.rotation.y));
+   const right=new THREE.Vector3(Math.cos(camera.rotation.y),0,-Math.sin(camera.rotation.y));
+   const move=new THREE.Vector3();
+   if(k.KeyW||k.ArrowUp)move.add(forward);
+   if(k.KeyS||k.ArrowDown)move.sub(forward);
+   if(k.KeyD||k.ArrowRight)move.add(right);
+   if(k.KeyA||k.ArrowLeft)move.sub(right);
+   if(move.lengthSq())move.normalize().multiplyScalar(speed);
+   if(move.lengthSq())player.rotation.y=Math.atan2(-move.x,-move.z);
+   const playerBounds=new THREE.Box3().setFromObject(player);
+   const playerSize=playerBounds.getSize(new THREE.Vector3());
+   const radiusX=Math.max(.32,Math.min(.58,playerSize.x*.42));
+   const radiusZ=Math.max(.28,Math.min(.5,playerSize.z*.42));
+   const playerHeight=Math.max(1.8,playerSize.y);
+   const colliderBoxes=[];
+   if(physicsEnabledRef.current){
+    for(const root of objectsRef.current){
+     if(root===player||!root.visible)continue;
+     root.updateWorldMatrix(true,true);
+     root.traverse(child=>{
+      if(child===root||!child.isMesh||!child.visible)return;
+      const box=new THREE.Box3().setFromObject(child);
+      if(!box.isEmpty()&&box.max.y>-.15)colliderBoxes.push(box);
+     });
+    }
+   }
+   const canOccupy=(x,y,z)=>{
+    if(!physicsEnabledRef.current)return true;
+    for(const box of colliderBoxes){
+     const vertical=y<box.max.y-.025&&y+playerHeight>box.min.y+.025;
+     if(!vertical)continue;
+     const overlapX=x+radiusX>box.min.x&&x-radiusX<box.max.x;
+     const overlapZ=z+radiusZ>box.min.z&&z-radiusZ<box.max.z;
+     if(overlapX&&overlapZ)return false;
+    }
+    return true;
+   };
+   if(move.x&&!canOccupy(player.position.x+move.x,player.position.y,player.position.z))move.x=0;
+   if(move.z&&!canOccupy(player.position.x+move.x,player.position.y,player.position.z+move.z))move.z=0;
+   player.position.x+=move.x;player.position.z+=move.z;
+   if(physicsEnabledRef.current){
+    const previousY=player.position.y;
+    let nextY=previousY+verticalVelocityRef.current*dt;
+    let supportY=0;
+    if(verticalVelocityRef.current<=0){
+     for(const box of colliderBoxes){
+      const overlapX=player.position.x+radiusX>box.min.x&&player.position.x-radiusX<box.max.x;
+      const overlapZ=player.position.z+radiusZ>box.min.z&&player.position.z-radiusZ<box.max.z;
+      if(overlapX&&overlapZ&&previousY>=box.max.y-.08&&nextY<=box.max.y&&box.max.y>supportY)supportY=box.max.y;
+     }
+    }
+    if(nextY<=supportY){nextY=supportY;verticalVelocityRef.current=0;groundedRef.current=true;}
+    else groundedRef.current=false;
+    if(verticalVelocityRef.current>0){
+     for(const box of colliderBoxes){
+      const overlapX=player.position.x+radiusX>box.min.x&&player.position.x-radiusX<box.max.x;
+      const overlapZ=player.position.z+radiusZ>box.min.z&&player.position.z-radiusZ<box.max.z;
+      if(overlapX&&overlapZ&&previousY+playerHeight<=box.min.y&&nextY+playerHeight>=box.min.y){nextY=box.min.y-playerHeight;verticalVelocityRef.current=0;}
+     }
+    }
+    player.position.y=nextY;
+    if(player.position.y<=supportY+.001)groundedRef.current=true;
+    verticalVelocityRef.current-=22*dt;
+   }else{
+    player.position.y=Math.max(0,player.position.y);
+    groundedRef.current=player.position.y<=0;
+    verticalVelocityRef.current=0;
+   }
+   if(cameraModeRef.current==='third'){
+    const target=player.position.clone().add(new THREE.Vector3(0,playerHeight*.82,0));
+    const desired=target.clone().add(new THREE.Vector3(0,4,8));
+    camera.position.lerp(desired,.12);camera.lookAt(target);
+   }else{
+    const head=player.position.clone().add(new THREE.Vector3(0,playerHeight*.78,0));
+    camera.position.copy(head);camera.rotation.set(0,player.rotation.y,0);
+   }
+  }orbit.update();renderer.render(scene,camera)};animate();
+  const onKeyDown=e=>{if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight'].includes(e.code)){e.preventDefault();moveKeysRef.current[e.code==='ShiftLeft'||e.code==='ShiftRight'?'Shift':e.code]=true;if(e.code==='Space'&&gameActiveRef.current&&characterRef.current&&groundedRef.current){verticalVelocityRef.current=8.2;groundedRef.current=false;}}};const onKeyUp=e=>{moveKeysRef.current[e.code==='ShiftLeft'||e.code==='ShiftRight'?'Shift':e.code]=false;};window.addEventListener('keydown',onKeyDown);window.addEventListener('keyup',onKeyUp);
   const resize=()=>{camera.aspect=host.clientWidth/host.clientHeight;camera.updateProjectionMatrix();renderer.setSize(host.clientWidth,host.clientHeight)};window.addEventListener('resize',resize);
   return()=>{cancelAnimationFrame(raf);window.removeEventListener('resize',resize);window.removeEventListener('keydown',onKeyDown);window.removeEventListener('keyup',onKeyUp);renderer.dispose();host.removeChild(renderer.domElement)};
  },[]);
@@ -60,10 +139,10 @@ function App(){
   const playable=objectsRef.current.find(object=>object.userData?.kind==='Character');
   if(!playable){alert('Create a character in Character Studio or add one from the Character Library first.');setLibraryTab('characters');return;}
   characterRef.current=playable;
-  characterRef.current.position.y=0;
+  characterRef.current.position.y=0;verticalVelocityRef.current=0;groundedRef.current=true;
   gameActiveRef.current=true;setGameActive(true);setWorkspaceMode('game');transformRef.current?.detach();orbitRef.current.enabled=false;
  }
- function stopGame(){gameActiveRef.current=false;setGameActive(false);setWorkspaceMode('model');orbitRef.current.enabled=true;if(characterRef.current){cameraRef.current.position.set(7,6,9);cameraRef.current.lookAt(0,0,0);}}
+ function stopGame(){gameActiveRef.current=false;groundedRef.current=true;verticalVelocityRef.current=0;setGameActive(false);setWorkspaceMode('model');orbitRef.current.enabled=true;if(characterRef.current){cameraRef.current.position.set(7,6,9);cameraRef.current.lookAt(0,0,0);}}
  function setGameCamera(mode){cameraModeRef.current=mode;setCameraMode(mode);}
  function addWorldAsset(kind,recordHistory=true){if(recordHistory)pushHistory();let group=new THREE.Group();group.name=kind;group.userData={id:crypto.randomUUID(),kind};const mat=(c,r=.8)=>new THREE.MeshStandardMaterial({color:c,roughness:r});if(kind==='Tree'){const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.25,1.5,10),mat('#765033'));trunk.position.y=.75;const crown=new THREE.Mesh(new THREE.ConeGeometry(1,2.3,10),mat('#397b50'));crown.position.y=2.45;group.add(trunk,crown);}else if(kind==='Rock'){const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.8,1),mat('#737b83'));rock.scale.set(1.2,.7,.9);rock.position.y=.5;group.add(rock);}else if(kind==='Building'){const base=new THREE.Mesh(new THREE.BoxGeometry(2,3,2),mat('#9a9da5'));base.position.y=1.5;const roof=new THREE.Mesh(new THREE.ConeGeometry(1.6,.9,4),mat('#8c5946'));roof.position.y=3.45;roof.rotation.y=Math.PI/4;group.add(base,roof);}else if(kind==='Terrain'){const ground=new THREE.Mesh(new THREE.PlaneGeometry(60,60,40,40),mat('#526b4b'));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;ground.receiveShadow=true;group.add(ground);}else if(kind==='Vehicle'){const chassis=new THREE.Mesh(new THREE.BoxGeometry(2.4,.65,1.2),mat('#bd623d',.35));chassis.position.y=.7;const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.2,.65,1),mat('#4c718c',.25));cabin.position.set(-.15,1.3,0);group.add(chassis,cabin);for(const x of [-.8,.8])for(const z of [-.65,.65]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.18,16),mat('#202328'));wheel.rotation.x=Math.PI/2;wheel.position.set(x,.35,z);group.add(wheel);}}else if(kind==='Crate'){const box=new THREE.Mesh(new THREE.BoxGeometry(1.35,1.35,1.35),mat('#96643d'));box.position.y=.675;group.add(box);for(const x of [-.48,.48]){const rail=new THREE.Mesh(new THREE.BoxGeometry(.09,1.42,.09),mat('#d1a16d'));rail.position.set(x,.68,.69);group.add(rail);}}
  else if(kind==='Barrel'){const barrel=new THREE.Mesh(new THREE.CylinderGeometry(.48,.48,.95,24),mat('#8d5a36'));barrel.position.y=.48;group.add(barrel);for(const y of [.18,.75]){const hoop=new THREE.Mesh(new THREE.TorusGeometry(.49,.035,8,24),mat('#8f969d'));hoop.rotation.x=Math.PI/2;hoop.position.y=y;group.add(hoop);}}
@@ -203,7 +282,7 @@ function App(){
  <button onClick={()=>alert('TEX 3D · Browser edition')}>Help</button>
  </div><input className="projectname" value={project} onChange={e=>setProject(e.target.value)}/><div className="topactions"><button title="Save project" onClick={save}><Save size={16}/></button><button title="Export scene" onClick={exportScene}><Download size={16}/></button><label className="iconbtn" title="Import project"><FolderOpen size={16}/><input ref={fileInputRef} type="file" accept=".json,.tex3d.json,application/json" onChange={importScene}/></label><button title="Import 3D model" onClick={()=>modelInputRef.current?.click()}><FilePlus size={16}/></button><input ref={modelInputRef} type="file" accept=".glb,.gltf,.obj,.fbx" onChange={import3DModel} style={{display:'none'}}/></div></header>
  <div className="workspace"><aside className="toolbar"><div className="toolgroup"><button className={tool==='select'?'active':''} onClick={()=>setTransform('translate')} title="Select"><Square/></button><button className={tool==='translate'?'active':''} onClick={()=>setTransform('translate')} title="Move"><Move/></button><button className={tool==='rotate'?'active':''} onClick={()=>setTransform('rotate')} title="Rotate"><Rotate3D/></button><button className={tool==='scale'?'active':''} onClick={()=>setTransform('scale')} title="Scale"><ZoomIn/></button></div><div className="toolgroup"><button onClick={()=>addObject('Cube')} title="Add cube"><Box/></button><button onClick={()=>addObject('Sphere')} title="Add sphere"><Circle/></button><button onClick={()=>addObject('Text')} title="Add text"><Type/></button></div><div className="toolbottom"><button onClick={()=>setShowGrid(v=>{if(gridRef.current)gridRef.current.visible=!v;return !v})} className={showGrid?'active':''}><Grid3X3/></button><button onClick={removeSelected}><Trash2/></button></div></aside>
- <main className="viewport"><div className="viewporttop"><div><span className="dot"/> {workspaceMode==='game'?'GAME VIEW':'PERSPECTIVE'} <span className="muted">|</span> USER VIEW</div><div className="viewmodes">{['solid','material','wireframe'].map(m=><button className={mode===m?'chosen':''} onClick={()=>{setMode(m);rendererRef.current?.setClearColor('#17191e');objectsRef.current.forEach(o=>{o.material.wireframe=m==='wireframe';o.material.needsUpdate=true})}}>{m.toUpperCase()}</button>)}</div></div><div className="canvas" ref={mount}/><div className="axis"><span>X</span><span>Y</span><span>Z</span></div><div className="viewportfoot"><span>● {workspaceMode==='game'?'GAME ENGINE':'Scene Collection'}</span><span> {objects.length} objects · GPU viewport</span></div>{workspaceMode==='game'&&<div className="gamehud"><div className="gamehudtitle">GAME ENGINE <small>PLAYABLE PREVIEW</small></div><div className="gamecontrols"><button onClick={gameActive?stopGame:startGame}>{gameActive?'STOP PLAY':'▶ PLAY'}</button><button onClick={()=>setGameCamera('third')} className={cameraMode==='third'?'on':''}>THIRD PERSON</button><button onClick={()=>setGameCamera('first')} className={cameraMode==='first'?'on':''}>FIRST PERSON</button></div><small>WASD / ARROWS move · SHIFT sprint · SPACE jump</small></div>}</main>
+ <main className="viewport"><div className="viewporttop"><div><span className="dot"/> {workspaceMode==='game'?'GAME VIEW':'PERSPECTIVE'} <span className="muted">|</span> USER VIEW</div><div className="viewmodes">{['solid','material','wireframe'].map(m=><button className={mode===m?'chosen':''} onClick={()=>{setMode(m);rendererRef.current?.setClearColor('#17191e');objectsRef.current.forEach(o=>{o.material.wireframe=m==='wireframe';o.material.needsUpdate=true})}}>{m.toUpperCase()}</button>)}</div></div><div className="canvas" ref={mount}/><div className="axis"><span>X</span><span>Y</span><span>Z</span></div><div className="viewportfoot"><span>● {workspaceMode==='game'?'GAME ENGINE':'Scene Collection'}</span><span> {objects.length} objects · GPU viewport</span></div>{workspaceMode==='game'&&<div className="gamehud"><div className="gamehudtitle">GAME ENGINE <small>PLAYABLE PREVIEW</small></div><div className="gamecontrols"><button onClick={gameActive?stopGame:startGame}>{gameActive?'STOP PLAY':'▶ PLAY'}</button><button onClick={()=>setGameCamera('third')} className={cameraMode==='third'?'on':''}>THIRD PERSON</button><button onClick={()=>setGameCamera('first')} className={cameraMode==='first'?'on':''}>FIRST PERSON</button></div><small>WASD / ARROWS move · SHIFT sprint · SPACE jump</small><button className="physics-toggle" onClick={()=>setPhysicsEnabled(v=>{physicsEnabledRef.current=!v;return !v;})}>{physicsEnabled?"COLLISIONS + GRAVITY: ON":"COLLISIONS + GRAVITY: OFF"}</button></div>}</main>
  <aside className="right"><section className="panel"><div className="panelhead"><span>SCENE OUTLINER</span><Layers size={14}/></div><div className="outliner"><div className="treehead">▾ Scene Collection</div>{objects.map(o=><div className={'treeitem '+(selected===o.id?'selected':'')} onClick={()=>selectObject(objectsRef.current.find(x=>x.userData.id===o.id))}><span className="cubeicon">◈</span><span>{o.name}</span><button onClick={e=>{e.stopPropagation();const target=objectsRef.current.find(x=>x.userData.id===o.id);pushHistory();target.visible=!target.visible;sync()}}>{o.visible?<Eye size={13}/>:<EyeOff size={13}/>}</button></div>)}</div></section>
  <section className="panel properties"><div className="tabs"><button className={tab==='object'?'tabactive':''} onClick={()=>setTab('object')}>OBJECT</button><button className={tab==='material'?'tabactive':''} onClick={()=>setTab('material')}>MATERIAL</button></div>{obj?<><div className="propname">{obj.name}</div>{tab==='object'?<><div className="propsection">TRANSFORM</div>{[['Location','x','y','z'],['Rotation','rx','ry','rz'],['Scale','sx','sy','sz']].map((row,i)=><div className="vectorrow"><label>{row[0]}</label>{row.slice(1).map((axis,j)=><input type="number" step="0.1" value={i===0?obj.position[j]:i===1?THREE.MathUtils.radToDeg(obj.rotation[j]).toFixed(0):obj.scale[j]} onChange={e=>updateProp(axis,e.target.value)}/>)}</div>)}<div className="propsection">OBJECT</div><label className="field">Name<input value={obj.name} onChange={e=>updateProp('name',e.target.value)}/></label></>:<><div className="propsection">SURFACE</div><label className="field">Base Color<input type="color" value={obj.color} onChange={e=>updateProp('color',e.target.value)}/></label><label className="rangefield">Metallic <span>{obj.metalness.toFixed(2)}</span><input type="range" min="0" max="1" step=".01" value={obj.metalness} onChange={e=>updateProp('metalness',e.target.value)}/></label><label className="rangefield">Roughness <span>{obj.roughness.toFixed(2)}</span><input type="range" min="0" max="1" step=".01" value={obj.roughness} onChange={e=>updateProp('roughness',e.target.value)}/></label><div className="swatches">{['#d87538','#8b79d6','#5b9cbb','#a9b3be','#d5c19b','#24272d'].map(c=><button style={{background:c}} onClick={()=>updateProp('color',c)}/>)}</div></>}</>:<div className="empty">Select an object to edit its properties.</div>}</section>
  <section className="panel addpanel"><div className="panelhead"><span>{workspaceMode==='game'?'WORLD BUILDER':'QUICK ADD'}</span><FilePlus size={14}/></div><div className="addgrid">{(workspaceMode==='game'?['Terrain','Tree','Rock','Building','Vehicle','Crate','Barrel','Table','Chair','Bench','Lamp','Fence']:primitiveTypes).map(p=><button onClick={()=>workspaceMode==='game'?addWorldAsset(p):addObject(p)}><span>＋</span>{p}</button>)}</div>{workspaceMode==='game'&&<div className="gameassetnote">Use a character from Character Studio or the library, then press Play.</div>}</section>
