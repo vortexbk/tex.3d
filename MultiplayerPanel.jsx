@@ -56,7 +56,8 @@ export function MultiplayerPanel({ onClose, getLocalState, gameActive, onPlayerS
     try{const {data,error}=await supabase.rpc('join_tex_room',{p_room_code:code,p_player_name:name.trim()||'Player'});if(error)throw error;const row=Array.isArray(data)?data[0]:data;setRoom({...row,player_name:name.trim()||'Player'});localStorage.setItem('tex3d-player-name',name.trim()||'Player');}
     catch(e){setStatus(e.message||'Could not join room.');}finally{setBusy(false);}
   }
-  function closePanel(){if(room)leaveRoom();onClose?.();}\n  async function leaveRoom(){
+  function closePanel(){if(room)leaveRoom();onClose?.();}
+  async function leaveRoom(){
     if(!room)return;
     const old=room;setRoom(null);setPlayers([]);
     const {error}=await supabase.rpc('leave_tex_room',{p_room_id:old.room_id,p_player_id:old.player_id});
