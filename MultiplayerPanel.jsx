@@ -5,7 +5,7 @@ const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const supabase = supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
 
-export function MultiplayerPanel({ onClose, getLocalState, gameActive }) {
+export function MultiplayerPanel({ onClose, getLocalState, gameActive, onPlayerState, onPresence }) {
   const [name,setName]=useState(()=>localStorage.getItem('tex3d-player-name')||'Player');
   const [code,setCode]=useState('');
   const [room,setRoom]=useState(null);
@@ -22,7 +22,7 @@ export function MultiplayerPanel({ onClose, getLocalState, gameActive }) {
     if(!room||!supabase)return;
     const channel=supabase.channel('tex3d-room-'+room.room_id,{config:{presence:{key:room.player_id},broadcast:{self:false}}});
     channelRef.current=channel;
-    const refresh=()=>{const state=channel.presenceState();const list=Object.values(state).flat().map(p=>({id:p.player_id,name:p.name||'Player'}));setPlayers(list);};
+    const refresh=()=>{const state=channel.presenceState();const list=Object.values(state).flat().map(p=>({id:p.player_id,name:p.name||'Player'}));setPlayers(list);onPresence?.(list);};
     channel.on('presence',{event:'sync'},refresh);
     channel.on('broadcast',{event:'player-state'},({payload})=>{
       if(payload?.player_id===room.player_id)return;
