@@ -26,7 +26,7 @@ export function MultiplayerPanel({ onClose, getLocalState, gameActive, onPlayerS
     channel.on('presence',{event:'sync'},refresh);
     channel.on('broadcast',{event:'player-state'},({payload})=>{
       if(payload?.player_id===room.player_id)return;
-      setPlayers(current=>current.map(p=>p.id===payload.player_id?{...p,...payload}:p));
+      onPlayerState?.(payload);\n      setPlayers(current=>current.map(p=>p.id===payload.player_id?{...p,...payload}:p));
     });
     channel.subscribe(async s=>{
       if(s==='SUBSCRIBED'){
@@ -55,7 +55,7 @@ export function MultiplayerPanel({ onClose, getLocalState, gameActive, onPlayerS
     try{const {data,error}=await supabase.rpc('join_tex_room',{p_room_code:code,p_player_name:name.trim()||'Player'});if(error)throw error;const row=Array.isArray(data)?data[0]:data;setRoom({...row,player_name:name.trim()||'Player'});localStorage.setItem('tex3d-player-name',name.trim()||'Player');}
     catch(e){setStatus(e.message||'Could not join room.');}finally{setBusy(false);}
   }
-  async function leaveRoom(){
+  function closePanel(){if(room)leaveRoom();onClose?.();}\n  async function leaveRoom(){
     if(!room)return;
     const old=room;setRoom(null);setPlayers([]);
     const {error}=await supabase.rpc('leave_tex_room',{p_room_id:old.room_id,p_player_id:old.player_id});
@@ -64,7 +64,7 @@ export function MultiplayerPanel({ onClose, getLocalState, gameActive, onPlayerS
 
   return <div className="mp-backdrop" role="dialog" aria-modal="true" aria-label="Online multiplayer">
     <section className="mp-panel">
-      <header className="mp-head"><div><b>🌐 ONLINE MULTIPLAYER</b><small>UP TO 3 PLAYERS · SUPABASE REALTIME</small></div><button onClick={onClose} aria-label="Close">×</button></header>
+      <header className="mp-head"><div><b>🌐 ONLINE MULTIPLAYER</b><small>UP TO 3 PLAYERS · SUPABASE REALTIME</small></div><button onClick={closePanel} aria-label="Close">×</button></header>
       {!supabase&&<div className="mp-warning">Supabase setup is not finished yet. Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> in GitHub repository settings before rooms can connect.</div>}
       {!room?<div className="mp-content">
         <label>PLAYER NAME<input maxLength="20" value={name} onChange={e=>setName(e.target.value)} placeholder="Your player name"/></label>
