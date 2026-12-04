@@ -26,7 +26,8 @@ export function MultiplayerPanel({ onClose, getLocalState, gameActive, onPlayerS
     channel.on('presence',{event:'sync'},refresh);
     channel.on('broadcast',{event:'player-state'},({payload})=>{
       if(payload?.player_id===room.player_id)return;
-      onPlayerState?.(payload);\n      setPlayers(current=>current.map(p=>p.id===payload.player_id?{...p,...payload}:p));
+      onPlayerState?.(payload);
+      setPlayers(current=>current.map(p=>p.id===payload.player_id?{...p,...payload}:p));
     });
     channel.subscribe(async s=>{
       if(s==='SUBSCRIBED'){
