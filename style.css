@@ -49,3 +49,8 @@
 .format-note{padding:6px 2px}
 .right{overflow:auto}
 @media(max-width:650px){.right .assetlibrary{display:block;grid-column:1/3}.right{grid-template-columns:1fr 1fr}.right .addpanel{display:block}}
+
+/* Game Engine physics controls */
+.physics-toggle{align-self:flex-start;border:1px solid #426a5b;background:#1d302a;color:#9bd6b3;border-radius:4px;padding:6px 8px;font:9px 'DM Mono';letter-spacing:.25px;cursor:pointer}
+.physics-toggle:hover{background:#284437}
+.gamehud>small{line-height:1.5}
