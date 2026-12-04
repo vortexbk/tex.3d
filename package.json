@@ -15,7 +15,8 @@
     "react": "latest",
     "react-dom": "latest",
     "three": "latest",
-    "lucide-react": "latest"
+    "lucide-react": "latest",
+    "@supabase/supabase-js": "^2.57.4"
   },
   "devDependencies": {}
 }

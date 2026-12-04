@@ -54,3 +54,24 @@
 .physics-toggle{align-self:flex-start;border:1px solid #426a5b;background:#1d302a;color:#9bd6b3;border-radius:4px;padding:6px 8px;font:9px 'DM Mono';letter-spacing:.25px;cursor:pointer}
 .physics-toggle:hover{background:#284437}
 .gamehud>small{line-height:1.5}
+
+/* Online multiplayer room panel */
+.mp-backdrop{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:#08090bd9;padding:16px}
+.mp-panel{width:min(390px,100%);background:#1b1e24;border:1px solid #424955;border-radius:10px;box-shadow:0 22px 70px #000b;color:#e2e6ed;overflow:hidden}
+.mp-head{display:flex;align-items:center;justify-content:space-between;padding:15px 17px;border-bottom:1px solid #353b45}
+.mp-head b{font:11px 'DM Mono';letter-spacing:.8px;color:#f0a16a}.mp-head small{display:block;margin-top:5px;font:8px 'DM Mono';color:#8993a1}
+.mp-head button{border:0;background:none;color:#aeb7c4;font-size:24px;cursor:pointer}
+.mp-content{padding:17px;display:flex;flex-direction:column;gap:12px}
+.mp-content label{display:flex;flex-direction:column;gap:6px;color:#aab3c0;font:9px 'DM Mono';letter-spacing:.5px}
+.mp-content input{width:100%;padding:10px;background:#242932;border:1px solid #3b4350;border-radius:5px;color:#f1f3f6;font:12px Manrope;outline:none}
+.mp-content input:focus{border-color:#cf8557}
+.mp-primary,.mp-secondary{padding:11px;border-radius:5px;font:10px 'DM Mono';letter-spacing:.5px;cursor:pointer}
+.mp-primary{background:#a85f38;border:1px solid #c17b50;color:#fff}.mp-secondary{background:#252b34;border:1px solid #424b59;color:#d5dce6}
+.mp-primary:disabled{opacity:.5;cursor:wait}.mp-or{text-align:center;color:#737e8d;font:9px 'DM Mono';padding:5px}
+.mp-warning{margin:14px 16px 0;padding:10px;background:#3a3024;border:1px solid #80613b;border-radius:5px;color:#e6c28f;font:10px/1.6 Manrope}.mp-warning code{color:#fff}
+.mp-error{padding:0 17px 15px;color:#ed9b8f;font-size:10px}
+.mp-code-label{text-align:center;color:#9ba5b2;font:9px 'DM Mono';letter-spacing:1px}.mp-code{font:800 34px 'DM Mono';letter-spacing:8px;text-align:center;color:#f0a16a;padding:5px}
+.mp-status{display:flex;align-items:center;gap:7px;color:#9bc9a8;font:9px 'DM Mono'}.mp-status i{width:7px;height:7px;border-radius:50%;background:#76c58b}
+.mp-player-head{padding-top:7px;border-top:1px solid #363d47;color:#aab3c0;font:9px 'DM Mono'}
+.mp-player{display:flex;align-items:center;gap:9px;padding:7px 0;border-bottom:1px solid #2e343d}.mp-avatar{width:25px;height:25px;border-radius:50%;display:grid;place-items:center;background:#4a3740;color:#f1ae82;font:10px 'DM Mono'}.mp-player b{font-size:11px}.mp-player small{margin-left:auto;color:#8a96a4;font:8px 'DM Mono'}
+.mp-hint{margin:0;color:#8d98a7;font-size:10px;line-height:1.5}
