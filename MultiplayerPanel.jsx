@@ -5,7 +5,7 @@ const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const supabase = supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
 
-export function MultiplayerPanel({ isOpen = true, onClose, getLocalState, gameActive, onPlayerState, onPresence }) {
+export function MultiplayerPanel({ isOpen = true, onClose, getLocalState, getSceneState, onSceneState, gameActive, onPlayerState, onPresence }) {
   const [name,setName]=useState(()=>localStorage.getItem('tex3d-player-name')||'Player');
   const [code,setCode]=useState('');
   const [room,setRoom]=useState(null);
@@ -16,7 +16,12 @@ export function MultiplayerPanel({ isOpen = true, onClose, getLocalState, gameAc
   const playerIdRef=useRef(null);
   const roomRef=useRef(null);
   const localStateRef=useRef(getLocalState);
+  const getSceneStateRef=useRef(getSceneState);
+  const onSceneStateRef=useRef(onSceneState);
+  const lastSceneRef=useRef('');
   localStateRef.current=getLocalState;
+  getSceneStateRef.current=getSceneState;
+  onSceneStateRef.current=onSceneState;
 
   useEffect(()=>{
     if(!room||!supabase)return;
@@ -24,6 +29,17 @@ export function MultiplayerPanel({ isOpen = true, onClose, getLocalState, gameAc
     channelRef.current=channel;
     const refresh=()=>{const state=channel.presenceState();const list=Object.values(state).flat().map(p=>({id:p.player_id,name:p.name||'Player'}));setPlayers(list);onPresence?.(list);};
     channel.on('presence',{event:'sync'},refresh);
+    channel.on('broadcast',{event:'scene-request'},({payload})=>{
+      if(payload?.player_id===room.player_id)return;
+      const state=getSceneStateRef.current?.();
+      if(state)channel.send({type:'broadcast',event:'scene-state',payload:{player_id:room.player_id,state}});
+    });
+    channel.on('broadcast',{event:'scene-state'},({payload})=>{
+      if(payload?.player_id===room.player_id||!payload?.state)return;
+      const serialized=JSON.stringify(payload.state);
+      lastSceneRef.current=serialized;
+      onSceneStateRef.current?.(payload.state);
+    });
     channel.on('broadcast',{event:'player-state'},({payload})=>{
       if(payload?.player_id===room.player_id)return;
       onPlayerState?.(payload);
@@ -32,14 +48,25 @@ export function MultiplayerPanel({ isOpen = true, onClose, getLocalState, gameAc
     channel.subscribe(async s=>{
       if(s==='SUBSCRIBED'){
         await channel.track({player_id:room.player_id,name:room.player_name||name,online_at:new Date().toISOString()});
+        const initialState=getSceneStateRef.current?.();
+        lastSceneRef.current=initialState?JSON.stringify(initialState):'';
+        await channel.send({type:'broadcast',event:'scene-request',payload:{player_id:room.player_id}});
         setStatus('Connected');
       } else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT') setStatus('Connection lost. Reconnecting…');
     });
     const timer=setInterval(()=>{
-      if(!gameActive||channelRef.current!==channel)return;
-      const state=localStateRef.current?.();
-      if(state)channel.send({type:'broadcast',event:'player-state',payload:{player_id:room.player_id,name:room.player_name||name,...state}});
-    },100);
+      if(channelRef.current!==channel)return;
+      const playerState=localStateRef.current?.();
+      if(playerState)channel.send({type:'broadcast',event:'player-state',payload:{player_id:room.player_id,name:room.player_name||name,...playerState}});
+      const sceneState=getSceneStateRef.current?.();
+      if(sceneState){
+        const serialized=JSON.stringify(sceneState);
+        if(serialized!==lastSceneRef.current){
+          lastSceneRef.current=serialized;
+          channel.send({type:'broadcast',event:'scene-state',payload:{player_id:room.player_id,state:sceneState}});
+        }
+      }
+    },300);
     return()=>{clearInterval(timer);supabase.removeChannel(channel);channelRef.current=null;};
   },[room?.room_id,gameActive]);
 

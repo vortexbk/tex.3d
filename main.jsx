@@ -23,16 +23,38 @@ function App(){
  const [objects,setObjects]=useState([]),[selected,setSelected]=useState(null),[tool,setTool]=useState('translate'),[mode,setMode]=useState('solid'),[tab,setTab]=useState('object'),[frame,setFrame]=useState(1),[playing,setPlaying]=useState(false),[keys,setKeys]=useState({}),[project,setProject]=useState('Untitled Project'),[showGrid,setShowGrid]=useState(true),[search,setSearch]=useState(''),[workspaceMode,setWorkspaceMode]=useState('model'),[gameActive,setGameActive]=useState(false),[cameraMode,setCameraMode]=useState('third'),[physicsEnabled,setPhysicsEnabled]=useState(true),[activeMenu,setActiveMenu]=useState(null),[historyVersion,setHistoryVersion]=useState(0),[libraryTab,setLibraryTab]=useState('characters'),[showMultiplayer,setShowMultiplayer]=useState(false),[characterConfig,setCharacterConfig]=useState({name:'My Character',bodyShape:'capsule',headShape:'sphere',armShape:'capsule',legShape:'capsule',bodyColor:'#4b92c8',headColor:'#d5a078',limbColor:'#34475d',accentColor:'#e4e8ef',height:1});projectRef.current=project;
  useEffect(()=>{if(!activeMenu)return;const onPointerDown=e=>{if(!menuRef.current?.contains(e.target))setActiveMenu(null)};const onKeyDown=e=>{if(e.key==='Escape')setActiveMenu(null)};document.addEventListener('pointerdown',onPointerDown);window.addEventListener('keydown',onKeyDown);return()=>{document.removeEventListener('pointerdown',onPointerDown);window.removeEventListener('keydown',onKeyDown)}},[activeMenu]);
  function updateRemotePlayer(data){
-  if(!sceneRef.current||!data?.player_id||!Array.isArray(data.position))return;
+  if(!sceneRef.current||!data?.player_id)return;
+  if(data.hasCharacter===false){const existing=remotePlayersRef.current.get(data.player_id);if(existing)sceneRef.current.remove(existing);remotePlayersRef.current.delete(data.player_id);return;}
+  if(!Array.isArray(data.position))return;
   let avatar=remotePlayersRef.current.get(data.player_id);
-  if(!avatar){
-   avatar=new THREE.Group();avatar.name='Remote Player';
-   const body=new THREE.Mesh(new THREE.CapsuleGeometry(.32,.85,4,8),new THREE.MeshStandardMaterial({color:'#57a6d8',roughness:.7}));
-   body.position.y=.82;body.castShadow=true;
-   const head=new THREE.Mesh(new THREE.SphereGeometry(.25,12,10),new THREE.MeshStandardMaterial({color:'#e4b18d'}));
-   head.position.y=1.55;head.castShadow=true;avatar.add(body,head);
+  const config=data.characterConfig||{};
+  const signature=JSON.stringify(config);
+  if(!avatar||avatar.userData.configSignature!==signature){
+   if(avatar)sceneRef.current.remove(avatar);
+   avatar=new THREE.Group();avatar.name=data.name||'Remote Player';
+   const h=Number(config.height)||1;
+   const material=color=>new THREE.MeshStandardMaterial({color:color||'#4b92c8',roughness:.62});
+   const part=(name,shape,size,pos,color,rotation=[0,0,0])=>{
+    let geometry;
+    if(shape==='box')geometry=new THREE.BoxGeometry(...size);
+    else if(shape==='sphere')geometry=new THREE.SphereGeometry(.5,24,18).scale(...size);
+    else if(shape==='cylinder')geometry=new THREE.CylinderGeometry(size[0]*.48,size[0]*.48,size[1],16);
+    else geometry=new THREE.CapsuleGeometry(Math.min(size[0],size[2])*.48,Math.max(.1,size[1]-Math.min(size[0],size[2])),6,12);
+    const mesh=new THREE.Mesh(geometry,material(color));mesh.name=name;mesh.position.set(...pos);mesh.rotation.set(...rotation);mesh.castShadow=true;mesh.receiveShadow=true;avatar.add(mesh);
+   };
+   part('Torso',config.bodyShape||'capsule',[.78,1.05,.42],[0,1.25*h,0],config.bodyColor);
+   part('Head',config.headShape||'sphere',[.58,.58,.58],[0,2.12*h,0],config.headColor||'#d5a078');
+   for(const side of [-1,1]){
+    part(side<0?'Left Arm':'Right Arm',config.armShape||'capsule',[.25,.82,.25],[side*.57,1.28*h,0],config.limbColor||'#34475d',[0,0,side*.07]);
+    part(side<0?'Left Leg':'Right Leg',config.legShape||'capsule',[.3,.88,.3],[side*.22,.47*h,0],config.limbColor||'#34475d');
+    part(side<0?'Left Hand':'Right Hand','sphere',[.22,.22,.22],[side*.59,.78*h,0],config.headColor||'#d5a078');
+    part(side<0?'Left Foot':'Right Foot','box',[.34,.18,.48],[side*.22,.08,.1],config.accentColor||'#e4e8ef');
+   }
+   part('Chest Badge','sphere',[.18,.18,.08],[0,1.35*h,.22],config.accentColor||'#e4e8ef');
+   avatar.userData.configSignature=signature;
    sceneRef.current.add(avatar);remotePlayersRef.current.set(data.player_id,avatar);
   }
+  avatar.name=data.name||'Remote Player';
   avatar.position.fromArray(data.position);avatar.rotation.y=Number(data.rotation)||0;
  }
  function syncRemotePresence(players){
@@ -43,6 +65,8 @@ function App(){
   remotePlayersRef.current.forEach(avatar=>sceneRef.current?.remove(avatar));remotePlayersRef.current.clear();
  }
  const sync=()=>{const list=objectsRef.current.map(o=>{let m=null;o.traverse?.(child=>{if(!m&&child.isMesh&&child.material)m=Array.isArray(child.material)?child.material[0]:child.material;});m=m||o.material;return {id:o.userData.id,name:o.name,type:o.userData.kind,visible:o.visible,position:o.position.toArray(),rotation:o.rotation.toArray().slice(0,3),scale:o.scale.toArray(),color:m?.color?'#'+m.color.getHexString():'#8b79d6',metalness:m?.metalness||0,roughness:m?.roughness??.7};});setObjects(list);};
+ function getCollaborativeSceneState(){return {objects:objectsRef.current.filter(o=>o.userData?.kind!=='Character').map(o=>o.toJSON()),studio:{project:projectRef.current,workspaceMode,physicsEnabled,showGrid,frame,playing,keys}};}
+ function applyCollaborativeSceneState(state){if(!state||!Array.isArray(state.objects)||!sceneRef.current)return;try{const previousSelectedId=selectedRef.current?.userData?.id||null;transformRef.current?.detach();const localCharacters=objectsRef.current.filter(o=>o.userData?.kind==='Character');objectsRef.current.forEach(o=>{if(o.userData?.kind!=='Character')sceneRef.current.remove(o)});const loader=new THREE.ObjectLoader();const shared=state.objects.map(data=>loader.parse(data));objectsRef.current=[...shared,...localCharacters];shared.forEach(o=>sceneRef.current.add(o));selectedRef.current=shared.find(o=>o.userData?.id===previousSelectedId)||localCharacters.find(o=>o.userData?.id===previousSelectedId)||null;setSelected(selectedRef.current?.userData?.id||null);if(selectedRef.current)transformRef.current?.attach(selectedRef.current);if(state.studio){const s=state.studio;if(typeof s.project==='string'){projectRef.current=s.project;setProject(s.project);}if(['model','game'].includes(s.workspaceMode))setWorkspaceMode(s.workspaceMode);if(typeof s.physicsEnabled==='boolean'){physicsEnabledRef.current=s.physicsEnabled;setPhysicsEnabled(s.physicsEnabled);}if(typeof s.showGrid==='boolean'){if(gridRef.current)gridRef.current.visible=s.showGrid;setShowGrid(s.showGrid);}if(Number.isFinite(s.frame)){frameRef.current=s.frame;setFrame(s.frame);}if(typeof s.playing==='boolean')setPlaying(s.playing);if(s.keys&&typeof s.keys==='object'){keysRef.current=s.keys;setKeys(s.keys);}}sync();}catch(error){console.error('Could not apply shared scene state',error);}}
  useEffect(()=>{
   const host=mount.current; const scene=new THREE.Scene();scene.background=new THREE.Color('#17191e');scene.fog=new THREE.Fog('#17191e',24,75);sceneRef.current=scene;
   const camera=new THREE.PerspectiveCamera(50,host.clientWidth/host.clientHeight,.1,500);camera.position.set(7,6,9);cameraRef.current=camera;
@@ -75,8 +99,7 @@ function App(){
    if(physicsEnabledRef.current){
     for(const root of objectsRef.current){
      if(root===player||!root.visible)continue;
-     root.updateWorldMatrix(true,true);
-     root.traverse(child=>{
+     root.updateWorldMatrix(true,true);     root.traverse(child=>{
       if(child===root||!child.isMesh||!child.visible)return;
       const box=new THREE.Box3().setFromObject(child);
       if(!box.isEmpty()&&box.max.y>-.15)colliderBoxes.push(box);
@@ -175,7 +198,6 @@ function App(){
  group.position.set((Math.random()-.5)*8,0,(Math.random()-.5)*8);group.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});sceneRef.current.add(group);objectsRef.current.push(group);selectObject(group);return group;}
  function selectObject(o){selectedRef.current=o;setSelected(o?.userData.id||null);if(o)transformRef.current.attach(o);else transformRef.current.detach();if(o?.userData?.kind==='Character')characterRef.current=o;sync()}
  function addObject(kind,recordHistory=true,label='TEX 3D'){if(recordHistory)pushHistory();let geometry;switch(kind){case'Cube':geometry=new THREE.BoxGeometry(1.7,1.7,1.7);break;case'Sphere':geometry=new THREE.SphereGeometry(1,40,28);break;case'Cylinder':geometry=new THREE.CylinderGeometry(.8,.8,1.8,40);break;case'Cone':geometry=new THREE.ConeGeometry(1,2,40);break;case'Torus':geometry=new THREE.TorusGeometry(.85,.28,18,64);break;case'Plane':geometry=new THREE.PlaneGeometry(2.4,2.4);break;case'Pyramid':geometry=new THREE.ConeGeometry(1.2,1.8,4);break;case'Text':geometry=new THREE.PlaneGeometry(3,.8);break;default:geometry=new THREE.BoxGeometry()};let material;if(kind==='Text'){const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=256;const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);ctx.font='bold 116px Manrope, Arial, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffffff';ctx.shadowColor='#000000';ctx.shadowBlur=14;ctx.fillText(label,canvas.width/2,canvas.height/2,canvas.width-40);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;material=new THREE.MeshBasicMaterial({map:texture,transparent:true,side:THREE.DoubleSide});}else material=new THREE.MeshStandardMaterial({color:'#8b79d6',roughness:.48,metalness:.12});const object=new THREE.Mesh(geometry,material);object.name=kind==='Text'?label:kind;object.userData={id:crypto.randomUUID(),kind,...(kind==='Text'?{label}:{})};if(kind==='Plane')object.rotation.x=-Math.PI/2;object.position.set((Math.random()-.5)*2,kind==='Plane'?0:1,(Math.random()-.5)*2);object.castShadow=true;object.receiveShadow=true;sceneRef.current.add(object);objectsRef.current.push(object);selectObject(object);return object;}
-
  function setCharacterField(field,value){setCharacterConfig(current=>({...current,[field]:value}));}
  function geometryForCharacterPart(shape,width,height,depth){
   if(shape==='box')return new THREE.BoxGeometry(width,height,depth);
@@ -238,7 +260,7 @@ function App(){
    const reader=new FileReader();reader.onload=()=>{try{addImported(new FBXLoader().parse(reader.result,''));URL.revokeObjectURL(url);input.value='';}catch(error){fail(error)}};reader.onerror=fail;reader.readAsArrayBuffer(file);
   }else fail(new Error('Unsupported model format'));
  }
- function removeSelected(){const o=selectedRef.current;if(!o)return;pushHistory();sceneRef.current.remove(o);o.traverse?.(child=>{child.geometry?.dispose();if(Array.isArray(child.material))child.material.forEach(m=>m.dispose());else child.material?.dispose();});o.geometry?.dispose();o.material?.dispose();objectsRef.current=objectsRef.current.filter(x=>x!==o);selectObject(null);sync()}
+ function removeSelected(){const o=selectedRef.current;if(!o)return;pushHistory();sceneRef.current.remove(o);if(o===characterRef.current)characterRef.current=null;o.traverse?.(child=>{child.geometry?.dispose();if(Array.isArray(child.material))child.material.forEach(m=>m.dispose());else child.material?.dispose();});o.geometry?.dispose();o.material?.dispose();objectsRef.current=objectsRef.current.filter(x=>x!==o);selectObject(null);sync()}
  function duplicate(){const o=selectedRef.current;if(!o)return;pushHistory();const c=cloneForHistory(o);c.userData={...o.userData,id:crypto.randomUUID()};c.name=o.name+' Copy';c.position.x+=1;sceneRef.current.add(c);objectsRef.current.push(c);selectObject(c)}
  function setTransform(t){setTool(t);transformRef.current?.setMode(t)}
  function updateProp(prop,val){const o=selectedRef.current;if(!o)return;pushHistory();let material=o.material;o.traverse?.(child=>{if(!material&&child.isMesh)material=child.material;});if(prop==='name')o.name=val;else if(prop==='color'&&material?.color)material.color.set(val);else if((prop==='metalness'||prop==='roughness')&&material)material[prop]=Number(val);else if(['x','y','z'].includes(prop))o.position[prop]=Number(val);else if(['rx','ry','rz'].includes(prop))o.rotation[prop.slice(1)]=THREE.MathUtils.degToRad(Number(val));else if(['sx','sy','sz'].includes(prop))o.scale[prop.slice(1)]=Number(val);sync()}
@@ -249,6 +271,39 @@ function App(){
  function exportScene(){const blob=new Blob([JSON.stringify(sceneData(),null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(project||'tex-3d-scene')+'.tex3d.json';a.click();URL.revokeObjectURL(a.href)}
  function importScene(e){const input=e.target;const file=input.files?.[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(reader.result);loadProjectData(data);}catch{alert('Could not open this project file. Choose a valid TEX 3D .json project.');}finally{input.value='';}};reader.readAsText(file)}
  function screenshot(){const a=document.createElement('a');a.href=rendererRef.current.domElement.toDataURL('image/png');a.download='tex-3d-render.png';a.click()}
+ useEffect(()=>{
+  const onShortcut=e=>{
+   const target=e.target;
+   const typing=target instanceof HTMLElement&&(target.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(target.tagName));
+   if(typing)return;
+   const mod=e.ctrlKey||e.metaKey;
+   const key=e.key.toLowerCase();
+   if(mod){
+    const actions={
+     s:()=>e.shiftKey?exportScene():save(),
+     o:()=>fileInputRef.current?.click(),
+     n:()=>newProject(),
+     z:()=>e.shiftKey?redo():undo(),
+     y:()=>redo(),
+     c:()=>copySelected(),
+     v:()=>pasteCopied(),
+     d:()=>duplicate()
+    };
+    if(actions[key]){e.preventDefault();actions[key]();return;}
+   }
+   if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();removeSelected();return;}
+   if(e.key==='Escape'){if(gameActive)stopGame();else setActiveMenu(null);return;}
+   if(e.key==='Enter'&&workspaceMode==='game'){e.preventDefault();gameActive?stopGame():startGame();return;}
+   if(!mod&&!e.altKey){
+    if(key==='g')setTransform('translate');
+    else if(key==='r')setTransform('rotate');
+    else if(key==='s')setTransform('scale');
+    else if(key==='f')focusSelected();
+   }
+  };
+  window.addEventListener('keydown',onShortcut);
+  return()=>window.removeEventListener('keydown',onShortcut);
+ },[selected,gameActive,workspaceMode]);
  frameRef.current=frame;keysRef.current=keys;const obj=objects.find(o=>o.id===selected);
  return <div className="app" data-history={historyVersion}><header className="top"><div className="brand"><div className="brandmark">N</div><div><b>TEX 3D</b><small>3D STUDIO</small></div></div><div className="menus" ref={menuRef}>
  <div className="menuwrap"><button className={activeMenu==='File'?'active':''} aria-expanded={activeMenu==='File'} onClick={()=>setActiveMenu(activeMenu==='File'?null:'File')}>File</button>{activeMenu==='File'&&<div className="dropdown" role="menu">
@@ -275,8 +330,7 @@ function App(){
   <button className="menuitem" disabled={!selected} onClick={()=>runMenuAction(focusSelected)}>Focus Selected</button>
   <button className="menuitem" disabled={!selected} onClick={()=>runMenuAction(toggleSelectedVisibility)}>Toggle Visibility</button>
   <div className="menudivider"/>
-  <button className="menuitem" onClick={()=>runMenuAction(()=>setTransform('translate'))}>Move</button>
-  <button className="menuitem" onClick={()=>runMenuAction(()=>setTransform('rotate'))}>Rotate</button>
+  <button className="menuitem" onClick={()=>runMenuAction(()=>setTransform('translate'))}>Move</button>  <button className="menuitem" onClick={()=>runMenuAction(()=>setTransform('rotate'))}>Rotate</button>
   <button className="menuitem" onClick={()=>runMenuAction(()=>setTransform('scale'))}>Scale</button>
  </div>}</div>
  <div className="menuwrap"><button className={activeMenu==='Add'?'active':''} aria-expanded={activeMenu==='Add'} onClick={()=>setActiveMenu(activeMenu==='Add'?null:'Add')}>Add</button>{activeMenu==='Add'&&<div className="dropdown adddropdown" role="menu">
@@ -300,7 +354,7 @@ function App(){
  <button className={workspaceMode==='game'?'active':''} onClick={()=>setWorkspaceMode('game')}>Game Engine</button>
  <button onClick={()=>setShowGrid(v=>{if(gridRef.current)gridRef.current.visible=!v;return !v})}>View</button>
  <button onClick={screenshot}>Render</button>
- <button onClick={()=>alert('TEX 3D · Browser edition')}>Help</button>
+ <button onClick={()=>alert('TEX 3D SHORTCUTS\\nCtrl/Cmd + S: Save\\nCtrl/Cmd + Shift + S: Export project\\nCtrl/Cmd + O: Import project\\nCtrl/Cmd + N: New project\\nCtrl/Cmd + Z: Undo\\nCtrl/Cmd + Shift + Z or Ctrl/Cmd + Y: Redo\\nCtrl/Cmd + C / V: Copy / Paste\\nCtrl/Cmd + D: Duplicate\\nDelete / Backspace: Delete selected\\nG / R / S: Move / Rotate / Scale\\nF: Focus selected\\nEnter: Play / Stop in Game Engine\\nEsc: Stop game / Close menu')}>Help</button>
  </div><input className="projectname" value={project} onChange={e=>setProject(e.target.value)}/><div className="topactions"><button title="Online multiplayer" onClick={()=>setShowMultiplayer(v=>!v)}>🌐</button><button title="Save project" onClick={save}><Save size={16}/></button><button title="Export scene" onClick={exportScene}><Download size={16}/></button><label className="iconbtn" title="Import project"><FolderOpen size={16}/><input ref={fileInputRef} type="file" accept=".json,.tex3d.json,application/json" onChange={importScene}/></label><button title="Import 3D model" onClick={()=>modelInputRef.current?.click()}><FilePlus size={16}/></button><input ref={modelInputRef} type="file" accept=".glb,.gltf,.obj,.fbx" onChange={import3DModel} style={{display:'none'}}/></div></header>
  <div className="workspace"><aside className="toolbar"><div className="toolgroup"><button className={tool==='select'?'active':''} onClick={()=>setTransform('translate')} title="Select"><Square/></button><button className={tool==='translate'?'active':''} onClick={()=>setTransform('translate')} title="Move"><Move/></button><button className={tool==='rotate'?'active':''} onClick={()=>setTransform('rotate')} title="Rotate"><Rotate3D/></button><button className={tool==='scale'?'active':''} onClick={()=>setTransform('scale')} title="Scale"><ZoomIn/></button></div><div className="toolgroup"><button onClick={()=>addObject('Cube')} title="Add cube"><Box/></button><button onClick={()=>addObject('Sphere')} title="Add sphere"><Circle/></button><button onClick={()=>addObject('Text')} title="Add text"><Type/></button></div><div className="toolbottom"><button onClick={()=>setShowGrid(v=>{if(gridRef.current)gridRef.current.visible=!v;return !v})} className={showGrid?'active':''}><Grid3X3/></button><button onClick={removeSelected}><Trash2/></button></div></aside>
  <main className="viewport"><div className="viewporttop"><div><span className="dot"/> {workspaceMode==='game'?'GAME VIEW':'PERSPECTIVE'} <span className="muted">|</span> USER VIEW</div><div className="viewmodes">{['solid','material','wireframe'].map(m=><button className={mode===m?'chosen':''} onClick={()=>{setMode(m);rendererRef.current?.setClearColor('#17191e');objectsRef.current.forEach(o=>{o.material.wireframe=m==='wireframe';o.material.needsUpdate=true})}}>{m.toUpperCase()}</button>)}</div></div><div className="canvas" ref={mount}/><div className="axis"><span>X</span><span>Y</span><span>Z</span></div><div className="viewportfoot"><span>● {workspaceMode==='game'?'GAME ENGINE':'Scene Collection'}</span><span> {objects.length} objects · GPU viewport</span></div>{workspaceMode==='game'&&<div className="gamehud"><div className="gamehudtitle">GAME ENGINE <small>PLAYABLE PREVIEW</small></div><div className="gamecontrols"><button onClick={gameActive?stopGame:startGame}>{gameActive?'STOP PLAY':'▶ PLAY'}</button><button onClick={()=>setGameCamera('third')} className={cameraMode==='third'?'on':''}>THIRD PERSON</button><button onClick={()=>setGameCamera('first')} className={cameraMode==='first'?'on':''}>FIRST PERSON</button></div><small>WASD / ARROWS move · SHIFT sprint · SPACE jump</small><button className="physics-toggle" onClick={()=>setPhysicsEnabled(v=>{physicsEnabledRef.current=!v;return !v;})}>{physicsEnabled?"COLLISIONS + GRAVITY: ON":"COLLISIONS + GRAVITY: OFF"}</button></div>}</main>
@@ -326,7 +380,7 @@ function App(){
   <div className="asset-note">Build from parts or start from a library character. You can change its shapes and colours.</div>
  </div>:<div className="libraryobjects"><div className="addgrid">{['Tree','Rock','Building','Vehicle','Crate','Barrel','Table','Chair','Bench','Lamp','Fence','Terrain'].map(p=><button onClick={()=>addWorldAsset(p)}><span>＋</span>{p}</button>)}</div><button className="builder-primary" onClick={()=>modelInputRef.current?.click()}>IMPORT 3D MODEL</button><small className="format-note">Supports GLB, GLTF, OBJ and FBX files.</small></div>}
  </section></aside></div>
- <MultiplayerPanel isOpen={showMultiplayer} onClose={()=>setShowMultiplayer(false)} onPlayerState={updateRemotePlayer} onPresence={syncRemotePresence} getLocalState={()=>({position:characterRef.current?.position.toArray()||[0,0,0],rotation:characterRef.current?.rotation.y||0,name:characterRef.current?.name||'Player'})} gameActive={gameActive}/><footer className="timeline"><div className="timelinehead"><div className="timelineleft"><span className="timeline-title">TIMELINE</span><button onClick={()=>setPlaying(!playing)}>{playing?<Pause size={15}/>:<Play size={15}/>}</button><button onClick={()=>{setPlaying(false);setFrame(1)}}>■</button><button onClick={()=>setFrame(f=>Math.max(1,f-1))}>◀</button><button onClick={()=>setFrame(f=>Math.min(250,f+1))}>▶</button><button className="keybtn" onClick={addKey}>◆ KEYFRAME</button></div><div className="frameinput">FRAME <input type="number" min="1" max="250" value={frame} onChange={e=>setFrame(Number(e.target.value))}/><span>/ 250</span></div></div><div className="ruler"><div className="rulerlabels">{Array.from({length:11},(_,i)=><span>{i*25+1}</span>)}</div><input type="range" min="1" max="250" value={frame} onChange={e=>setFrame(Number(e.target.value))}/></div><div className="tracks"><div className="trackname">{obj?.name||'No object selected'} <small>Transform</small></div><div className="trackarea">{Object.keys(keys).map(k=><button className="keydiamond" style={{left:`${(Number(k)-1)/249*100}%`}} onClick={()=>setFrame(Number(k))} title={`Frame ${k}`}>◆</button>)}</div></div></footer>
+ <MultiplayerPanel isOpen={showMultiplayer} onClose={()=>setShowMultiplayer(false)} onPlayerState={updateRemotePlayer} onPresence={syncRemotePresence} getLocalState={()=>({hasCharacter:!!characterRef.current,...(characterRef.current?{position:characterRef.current.position.toArray(),rotation:characterRef.current.rotation.y||0,name:characterRef.current.name||'Player',characterConfig:characterRef.current.userData?.characterConfig||characterConfig}:{})})} getSceneState={getCollaborativeSceneState} onSceneState={applyCollaborativeSceneState} gameActive={gameActive}/><footer className="timeline"><div className="timelinehead"><div className="timelineleft"><span className="timeline-title">TIMELINE</span><button onClick={()=>setPlaying(!playing)}>{playing?<Pause size={15}/>:<Play size={15}/>}</button><button onClick={()=>{setPlaying(false);setFrame(1)}}>■</button><button onClick={()=>setFrame(f=>Math.max(1,f-1))}>◀</button><button onClick={()=>setFrame(f=>Math.min(250,f+1))}>▶</button><button className="keybtn" onClick={addKey}>◆ KEYFRAME</button></div><div className="frameinput">FRAME <input type="number" min="1" max="250" value={frame} onChange={e=>setFrame(Number(e.target.value))}/><span>/ 250</span></div></div><div className="ruler"><div className="rulerlabels">{Array.from({length:11},(_,i)=><span>{i*25+1}</span>)}</div><input type="range" min="1" max="250" value={frame} onChange={e=>setFrame(Number(e.target.value))}/></div><div className="tracks"><div className="trackname">{obj?.name||'No object selected'} <small>Transform</small></div><div className="trackarea">{Object.keys(keys).map(k=><button className="keydiamond" style={{left:`${(Number(k)-1)/249*100}%`}} onClick={()=>setFrame(Number(k))} title={`Frame ${k}`}>◆</button>)}</div></div></footer>
  <div className="status"><span>READY</span><span>CREATE BEYOND DIMENSIONS.</span><span>LOCAL PROJECT · AUTOSAVE OFF</span></div></div>
 }
 
