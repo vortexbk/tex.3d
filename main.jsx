@@ -97,8 +97,7 @@ function App(){
    if(physicsEnabledRef.current){
     for(const root of objectsRef.current){
      if(root===player||!root.visible)continue;
-     root.updateWorldMatrix(true,true);
-     root.traverse(child=>{
+     root.updateWorldMatrix(true,true);     root.traverse(child=>{
       if(child===root||!child.isMesh||!child.visible)return;
       const box=new THREE.Box3().setFromObject(child);
       if(!box.isEmpty()&&box.max.y>-.15)colliderBoxes.push(box);
@@ -197,7 +196,6 @@ function App(){
  group.position.set((Math.random()-.5)*8,0,(Math.random()-.5)*8);group.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});sceneRef.current.add(group);objectsRef.current.push(group);selectObject(group);return group;}
  function selectObject(o){selectedRef.current=o;setSelected(o?.userData.id||null);if(o)transformRef.current.attach(o);else transformRef.current.detach();if(o?.userData?.kind==='Character')characterRef.current=o;sync()}
  function addObject(kind,recordHistory=true,label='TEX 3D'){if(recordHistory)pushHistory();let geometry;switch(kind){case'Cube':geometry=new THREE.BoxGeometry(1.7,1.7,1.7);break;case'Sphere':geometry=new THREE.SphereGeometry(1,40,28);break;case'Cylinder':geometry=new THREE.CylinderGeometry(.8,.8,1.8,40);break;case'Cone':geometry=new THREE.ConeGeometry(1,2,40);break;case'Torus':geometry=new THREE.TorusGeometry(.85,.28,18,64);break;case'Plane':geometry=new THREE.PlaneGeometry(2.4,2.4);break;case'Pyramid':geometry=new THREE.ConeGeometry(1.2,1.8,4);break;case'Text':geometry=new THREE.PlaneGeometry(3,.8);break;default:geometry=new THREE.BoxGeometry()};let material;if(kind==='Text'){const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=256;const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);ctx.font='bold 116px Manrope, Arial, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffffff';ctx.shadowColor='#000000';ctx.shadowBlur=14;ctx.fillText(label,canvas.width/2,canvas.height/2,canvas.width-40);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;material=new THREE.MeshBasicMaterial({map:texture,transparent:true,side:THREE.DoubleSide});}else material=new THREE.MeshStandardMaterial({color:'#8b79d6',roughness:.48,metalness:.12});const object=new THREE.Mesh(geometry,material);object.name=kind==='Text'?label:kind;object.userData={id:crypto.randomUUID(),kind,...(kind==='Text'?{label}:{})};if(kind==='Plane')object.rotation.x=-Math.PI/2;object.position.set((Math.random()-.5)*2,kind==='Plane'?0:1,(Math.random()-.5)*2);object.castShadow=true;object.receiveShadow=true;sceneRef.current.add(object);objectsRef.current.push(object);selectObject(object);return object;}
-
  function setCharacterField(field,value){setCharacterConfig(current=>({...current,[field]:value}));}
  function geometryForCharacterPart(shape,width,height,depth){
   if(shape==='box')return new THREE.BoxGeometry(width,height,depth);
@@ -271,6 +269,39 @@ function App(){
  function exportScene(){const blob=new Blob([JSON.stringify(sceneData(),null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(project||'tex-3d-scene')+'.tex3d.json';a.click();URL.revokeObjectURL(a.href)}
  function importScene(e){const input=e.target;const file=input.files?.[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(reader.result);loadProjectData(data);}catch{alert('Could not open this project file. Choose a valid TEX 3D .json project.');}finally{input.value='';}};reader.readAsText(file)}
  function screenshot(){const a=document.createElement('a');a.href=rendererRef.current.domElement.toDataURL('image/png');a.download='tex-3d-render.png';a.click()}
+ useEffect(()=>{
+  const onShortcut=e=>{
+   const target=e.target;
+   const typing=target instanceof HTMLElement&&(target.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(target.tagName));
+   if(typing)return;
+   const mod=e.ctrlKey||e.metaKey;
+   const key=e.key.toLowerCase();
+   if(mod){
+    const actions={
+     s:()=>e.shiftKey?exportScene():save(),
+     o:()=>fileInputRef.current?.click(),
+     n:()=>newProject(),
+     z:()=>e.shiftKey?redo():undo(),
+     y:()=>redo(),
+     c:()=>copySelected(),
+     v:()=>pasteCopied(),
+     d:()=>duplicate()
+    };
+    if(actions[key]){e.preventDefault();actions[key]();return;}
+   }
+   if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();removeSelected();return;}
+   if(e.key==='Escape'){if(gameActive)stopGame();else setActiveMenu(null);return;}
+   if(e.key==='Enter'&&workspaceMode==='game'){e.preventDefault();gameActive?stopGame():startGame();return;}
+   if(!mod&&!e.altKey){
+    if(key==='g')setTransform('translate');
+    else if(key==='r')setTransform('rotate');
+    else if(key==='s')setTransform('scale');
+    else if(key==='f')focusSelected();
+   }
+  };
+  window.addEventListener('keydown',onShortcut);
+  return()=>window.removeEventListener('keydown',onShortcut);
+ },[selected,gameActive,workspaceMode]);
  frameRef.current=frame;keysRef.current=keys;const obj=objects.find(o=>o.id===selected);
  return <div className="app" data-history={historyVersion}><header className="top"><div className="brand"><div className="brandmark">N</div><div><b>TEX 3D</b><small>3D STUDIO</small></div></div><div className="menus" ref={menuRef}>
  <div className="menuwrap"><button className={activeMenu==='File'?'active':''} aria-expanded={activeMenu==='File'} onClick={()=>setActiveMenu(activeMenu==='File'?null:'File')}>File</button>{activeMenu==='File'&&<div className="dropdown" role="menu">
@@ -297,8 +328,7 @@ function App(){
   <button className="menuitem" disabled={!selected} onClick={()=>runMenuAction(focusSelected)}>Focus Selected</button>
   <button className="menuitem" disabled={!selected} onClick={()=>runMenuAction(toggleSelectedVisibility)}>Toggle Visibility</button>
   <div className="menudivider"/>
-  <button className="menuitem" onClick={()=>runMenuAction(()=>setTransform('translate'))}>Move</button>
-  <button className="menuitem" onClick={()=>runMenuAction(()=>setTransform('rotate'))}>Rotate</button>
+  <button className="menuitem" onClick={()=>runMenuAction(()=>setTransform('translate'))}>Move</button>  <button className="menuitem" onClick={()=>runMenuAction(()=>setTransform('rotate'))}>Rotate</button>
   <button className="menuitem" onClick={()=>runMenuAction(()=>setTransform('scale'))}>Scale</button>
  </div>}</div>
  <div className="menuwrap"><button className={activeMenu==='Add'?'active':''} aria-expanded={activeMenu==='Add'} onClick={()=>setActiveMenu(activeMenu==='Add'?null:'Add')}>Add</button>{activeMenu==='Add'&&<div className="dropdown adddropdown" role="menu">
@@ -322,7 +352,7 @@ function App(){
  <button className={workspaceMode==='game'?'active':''} onClick={()=>setWorkspaceMode('game')}>Game Engine</button>
  <button onClick={()=>setShowGrid(v=>{if(gridRef.current)gridRef.current.visible=!v;return !v})}>View</button>
  <button onClick={screenshot}>Render</button>
- <button onClick={()=>alert('TEX 3D · Browser edition')}>Help</button>
+ <button onClick={()=>alert('TEX 3D SHORTCUTS\\nCtrl/Cmd + S: Save\\nCtrl/Cmd + Shift + S: Export project\\nCtrl/Cmd + O: Import project\\nCtrl/Cmd + N: New project\\nCtrl/Cmd + Z: Undo\\nCtrl/Cmd + Shift + Z or Ctrl/Cmd + Y: Redo\\nCtrl/Cmd + C / V: Copy / Paste\\nCtrl/Cmd + D: Duplicate\\nDelete / Backspace: Delete selected\\nG / R / S: Move / Rotate / Scale\\nF: Focus selected\\nEnter: Play / Stop in Game Engine\\nEsc: Stop game / Close menu')}>Help</button>
  </div><input className="projectname" value={project} onChange={e=>setProject(e.target.value)}/><div className="topactions"><button title="Online multiplayer" onClick={()=>setShowMultiplayer(v=>!v)}>🌐</button><button title="Save project" onClick={save}><Save size={16}/></button><button title="Export scene" onClick={exportScene}><Download size={16}/></button><label className="iconbtn" title="Import project"><FolderOpen size={16}/><input ref={fileInputRef} type="file" accept=".json,.tex3d.json,application/json" onChange={importScene}/></label><button title="Import 3D model" onClick={()=>modelInputRef.current?.click()}><FilePlus size={16}/></button><input ref={modelInputRef} type="file" accept=".glb,.gltf,.obj,.fbx" onChange={import3DModel} style={{display:'none'}}/></div></header>
  <div className="workspace"><aside className="toolbar"><div className="toolgroup"><button className={tool==='select'?'active':''} onClick={()=>setTransform('translate')} title="Select"><Square/></button><button className={tool==='translate'?'active':''} onClick={()=>setTransform('translate')} title="Move"><Move/></button><button className={tool==='rotate'?'active':''} onClick={()=>setTransform('rotate')} title="Rotate"><Rotate3D/></button><button className={tool==='scale'?'active':''} onClick={()=>setTransform('scale')} title="Scale"><ZoomIn/></button></div><div className="toolgroup"><button onClick={()=>addObject('Cube')} title="Add cube"><Box/></button><button onClick={()=>addObject('Sphere')} title="Add sphere"><Circle/></button><button onClick={()=>addObject('Text')} title="Add text"><Type/></button></div><div className="toolbottom"><button onClick={()=>setShowGrid(v=>{if(gridRef.current)gridRef.current.visible=!v;return !v})} className={showGrid?'active':''}><Grid3X3/></button><button onClick={removeSelected}><Trash2/></button></div></aside>
  <main className="viewport"><div className="viewporttop"><div><span className="dot"/> {workspaceMode==='game'?'GAME VIEW':'PERSPECTIVE'} <span className="muted">|</span> USER VIEW</div><div className="viewmodes">{['solid','material','wireframe'].map(m=><button className={mode===m?'chosen':''} onClick={()=>{setMode(m);rendererRef.current?.setClearColor('#17191e');objectsRef.current.forEach(o=>{o.material.wireframe=m==='wireframe';o.material.needsUpdate=true})}}>{m.toUpperCase()}</button>)}</div></div><div className="canvas" ref={mount}/><div className="axis"><span>X</span><span>Y</span><span>Z</span></div><div className="viewportfoot"><span>● {workspaceMode==='game'?'GAME ENGINE':'Scene Collection'}</span><span> {objects.length} objects · GPU viewport</span></div>{workspaceMode==='game'&&<div className="gamehud"><div className="gamehudtitle">GAME ENGINE <small>PLAYABLE PREVIEW</small></div><div className="gamecontrols"><button onClick={gameActive?stopGame:startGame}>{gameActive?'STOP PLAY':'▶ PLAY'}</button><button onClick={()=>setGameCamera('third')} className={cameraMode==='third'?'on':''}>THIRD PERSON</button><button onClick={()=>setGameCamera('first')} className={cameraMode==='first'?'on':''}>FIRST PERSON</button></div><small>WASD / ARROWS move · SHIFT sprint · SPACE jump</small><button className="physics-toggle" onClick={()=>setPhysicsEnabled(v=>{physicsEnabledRef.current=!v;return !v;})}>{physicsEnabled?"COLLISIONS + GRAVITY: ON":"COLLISIONS + GRAVITY: OFF"}</button></div>}</main>
