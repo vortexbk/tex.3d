@@ -29,6 +29,11 @@ export function MultiplayerPanel({ isOpen = true, onClose, getLocalState, getSce
     channelRef.current=channel;
     const refresh=()=>{const state=channel.presenceState();const list=Object.values(state).flat().map(p=>({id:p.player_id,name:p.name||'Player'}));setPlayers(list);onPresence?.(list);};
     channel.on('presence',{event:'sync'},refresh);
+    channel.on('broadcast',{event:'scene-request'},({payload})=>{
+      if(payload?.player_id===room.player_id)return;
+      const state=getSceneStateRef.current?.();
+      if(state)channel.send({type:'broadcast',event:'scene-state',payload:{player_id:room.player_id,state}});
+    });
     channel.on('broadcast',{event:'scene-state'},({payload})=>{
       if(payload?.player_id===room.player_id||!payload?.state)return;
       const serialized=JSON.stringify(payload.state);
@@ -43,15 +48,16 @@ export function MultiplayerPanel({ isOpen = true, onClose, getLocalState, getSce
     channel.subscribe(async s=>{
       if(s==='SUBSCRIBED'){
         await channel.track({player_id:room.player_id,name:room.player_name||name,online_at:new Date().toISOString()});
+        const initialState=getSceneStateRef.current?.();
+        lastSceneRef.current=initialState?JSON.stringify(initialState):'';
+        await channel.send({type:'broadcast',event:'scene-request',payload:{player_id:room.player_id}});
         setStatus('Connected');
       } else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT') setStatus('Connection lost. Reconnecting…');
     });
     const timer=setInterval(()=>{
       if(channelRef.current!==channel)return;
-      if(gameActive){
-        const state=localStateRef.current?.();
-        if(state)channel.send({type:'broadcast',event:'player-state',payload:{player_id:room.player_id,name:room.player_name||name,...state}});
-      }
+      const playerState=localStateRef.current?.();
+      if(playerState)channel.send({type:'broadcast',event:'player-state',payload:{player_id:room.player_id,name:room.player_name||name,...playerState}});
       const sceneState=getSceneStateRef.current?.();
       if(sceneState){
         const serialized=JSON.stringify(sceneState);
