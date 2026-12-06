@@ -25,14 +25,34 @@ function App(){
  function updateRemotePlayer(data){
   if(!sceneRef.current||!data?.player_id||!Array.isArray(data.position))return;
   let avatar=remotePlayersRef.current.get(data.player_id);
-  if(!avatar){
-   avatar=new THREE.Group();avatar.name='Remote Player';
-   const body=new THREE.Mesh(new THREE.CapsuleGeometry(.32,.85,4,8),new THREE.MeshStandardMaterial({color:'#57a6d8',roughness:.7}));
-   body.position.y=.82;body.castShadow=true;
-   const head=new THREE.Mesh(new THREE.SphereGeometry(.25,12,10),new THREE.MeshStandardMaterial({color:'#e4b18d'}));
-   head.position.y=1.55;head.castShadow=true;avatar.add(body,head);
+  const config=data.characterConfig||{};
+  const signature=JSON.stringify(config);
+  if(!avatar||avatar.userData.configSignature!==signature){
+   if(avatar)sceneRef.current.remove(avatar);
+   avatar=new THREE.Group();avatar.name=data.name||'Remote Player';
+   const h=Number(config.height)||1;
+   const material=color=>new THREE.MeshStandardMaterial({color:color||'#4b92c8',roughness:.62});
+   const part=(name,shape,size,pos,color,rotation=[0,0,0])=>{
+    let geometry;
+    if(shape==='box')geometry=new THREE.BoxGeometry(...size);
+    else if(shape==='sphere')geometry=new THREE.SphereGeometry(.5,24,18).scale(...size);
+    else if(shape==='cylinder')geometry=new THREE.CylinderGeometry(size[0]*.48,size[0]*.48,size[1],16);
+    else geometry=new THREE.CapsuleGeometry(Math.min(size[0],size[2])*.48,Math.max(.1,size[1]-Math.min(size[0],size[2])),6,12);
+    const mesh=new THREE.Mesh(geometry,material(color));mesh.name=name;mesh.position.set(...pos);mesh.rotation.set(...rotation);mesh.castShadow=true;mesh.receiveShadow=true;avatar.add(mesh);
+   };
+   part('Torso',config.bodyShape||'capsule',[.78,1.05,.42],[0,1.25*h,0],config.bodyColor);
+   part('Head',config.headShape||'sphere',[.58,.58,.58],[0,2.12*h,0],config.headColor||'#d5a078');
+   for(const side of [-1,1]){
+    part(side<0?'Left Arm':'Right Arm',config.armShape||'capsule',[.25,.82,.25],[side*.57,1.28*h,0],config.limbColor||'#34475d',[0,0,side*.07]);
+    part(side<0?'Left Leg':'Right Leg',config.legShape||'capsule',[.3,.88,.3],[side*.22,.47*h,0],config.limbColor||'#34475d');
+    part(side<0?'Left Hand':'Right Hand','sphere',[.22,.22,.22],[side*.59,.78*h,0],config.headColor||'#d5a078');
+    part(side<0?'Left Foot':'Right Foot','box',[.34,.18,.48],[side*.22,.08,.1],config.accentColor||'#e4e8ef');
+   }
+   part('Chest Badge','sphere',[.18,.18,.08],[0,1.35*h,.22],config.accentColor||'#e4e8ef');
+   avatar.userData.configSignature=signature;
    sceneRef.current.add(avatar);remotePlayersRef.current.set(data.player_id,avatar);
   }
+  avatar.name=data.name||'Remote Player';
   avatar.position.fromArray(data.position);avatar.rotation.y=Number(data.rotation)||0;
  }
  function syncRemotePresence(players){
@@ -328,7 +348,7 @@ function App(){
   <div className="asset-note">Build from parts or start from a library character. You can change its shapes and colours.</div>
  </div>:<div className="libraryobjects"><div className="addgrid">{['Tree','Rock','Building','Vehicle','Crate','Barrel','Table','Chair','Bench','Lamp','Fence','Terrain'].map(p=><button onClick={()=>addWorldAsset(p)}><span>＋</span>{p}</button>)}</div><button className="builder-primary" onClick={()=>modelInputRef.current?.click()}>IMPORT 3D MODEL</button><small className="format-note">Supports GLB, GLTF, OBJ and FBX files.</small></div>}
  </section></aside></div>
- <MultiplayerPanel isOpen={showMultiplayer} onClose={()=>setShowMultiplayer(false)} onPlayerState={updateRemotePlayer} onPresence={syncRemotePresence} getLocalState={()=>({position:characterRef.current?.position.toArray()||[0,0,0],rotation:characterRef.current?.rotation.y||0,name:characterRef.current?.name||'Player'})} getSceneState={getCollaborativeSceneState} onSceneState={applyCollaborativeSceneState} gameActive={gameActive}/><footer className="timeline"><div className="timelinehead"><div className="timelineleft"><span className="timeline-title">TIMELINE</span><button onClick={()=>setPlaying(!playing)}>{playing?<Pause size={15}/>:<Play size={15}/>}</button><button onClick={()=>{setPlaying(false);setFrame(1)}}>■</button><button onClick={()=>setFrame(f=>Math.max(1,f-1))}>◀</button><button onClick={()=>setFrame(f=>Math.min(250,f+1))}>▶</button><button className="keybtn" onClick={addKey}>◆ KEYFRAME</button></div><div className="frameinput">FRAME <input type="number" min="1" max="250" value={frame} onChange={e=>setFrame(Number(e.target.value))}/><span>/ 250</span></div></div><div className="ruler"><div className="rulerlabels">{Array.from({length:11},(_,i)=><span>{i*25+1}</span>)}</div><input type="range" min="1" max="250" value={frame} onChange={e=>setFrame(Number(e.target.value))}/></div><div className="tracks"><div className="trackname">{obj?.name||'No object selected'} <small>Transform</small></div><div className="trackarea">{Object.keys(keys).map(k=><button className="keydiamond" style={{left:`${(Number(k)-1)/249*100}%`}} onClick={()=>setFrame(Number(k))} title={`Frame ${k}`}>◆</button>)}</div></div></footer>
+ <MultiplayerPanel isOpen={showMultiplayer} onClose={()=>setShowMultiplayer(false)} onPlayerState={updateRemotePlayer} onPresence={syncRemotePresence} getLocalState={()=>({position:characterRef.current?.position.toArray()||[0,0,0],rotation:characterRef.current?.rotation.y||0,name:characterRef.current?.name||'Player',characterConfig:characterRef.current?.userData?.characterConfig||characterConfig})} getSceneState={getCollaborativeSceneState} onSceneState={applyCollaborativeSceneState} gameActive={gameActive}/><footer className="timeline"><div className="timelinehead"><div className="timelineleft"><span className="timeline-title">TIMELINE</span><button onClick={()=>setPlaying(!playing)}>{playing?<Pause size={15}/>:<Play size={15}/>}</button><button onClick={()=>{setPlaying(false);setFrame(1)}}>■</button><button onClick={()=>setFrame(f=>Math.max(1,f-1))}>◀</button><button onClick={()=>setFrame(f=>Math.min(250,f+1))}>▶</button><button className="keybtn" onClick={addKey}>◆ KEYFRAME</button></div><div className="frameinput">FRAME <input type="number" min="1" max="250" value={frame} onChange={e=>setFrame(Number(e.target.value))}/><span>/ 250</span></div></div><div className="ruler"><div className="rulerlabels">{Array.from({length:11},(_,i)=><span>{i*25+1}</span>)}</div><input type="range" min="1" max="250" value={frame} onChange={e=>setFrame(Number(e.target.value))}/></div><div className="tracks"><div className="trackname">{obj?.name||'No object selected'} <small>Transform</small></div><div className="trackarea">{Object.keys(keys).map(k=><button className="keydiamond" style={{left:`${(Number(k)-1)/249*100}%`}} onClick={()=>setFrame(Number(k))} title={`Frame ${k}`}>◆</button>)}</div></div></footer>
  <div className="status"><span>READY</span><span>CREATE BEYOND DIMENSIONS.</span><span>LOCAL PROJECT · AUTOSAVE OFF</span></div></div>
 }
 
