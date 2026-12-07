@@ -100,7 +100,7 @@ function App(){
     for(const root of objectsRef.current){
      if(root===player||!root.visible||!root.userData?.collider?.enabled)continue;
      root.updateWorldMatrix(true,true);     root.traverse(child=>{
-      if(child===root||!child.isMesh||!child.visible)return;
+      if((child===root&&!root.isMesh)||!child.isMesh||!child.visible)return;
       const box=new THREE.Box3().setFromObject(child);
       if(!box.isEmpty()&&box.max.y>-.15)colliderBoxes.push(box);
      });
