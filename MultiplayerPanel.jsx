@@ -11,6 +11,8 @@ export function MultiplayerPanel({ isOpen = true, onClose, getLocalState, getSce
   const [room,setRoom]=useState(null);
   const [players,setPlayers]=useState([]);
   const [status,setStatus]=useState('');
+  const [chatMessages,setChatMessages]=useState([]);
+  const [chatDraft,setChatDraft]=useState('');
   const [busy,setBusy]=useState(false);
   const channelRef=useRef(null);
   const playerIdRef=useRef(null);
@@ -40,6 +42,7 @@ export function MultiplayerPanel({ isOpen = true, onClose, getLocalState, getSce
       lastSceneRef.current=serialized;
       onSceneStateRef.current?.(payload.state);
     });
+    channel.on('broadcast',{event:'chat-message'},({payload})=>{if(!payload?.message||payload.player_id===room.player_id)return;setChatMessages(current=>[...current,{id:payload.id||crypto.randomUUID(),player_id:payload.player_id,name:payload.name||'Player',message:String(payload.message).slice(0,240),sent_at:payload.sent_at||new Date().toISOString()}].slice(-60));});
     channel.on('broadcast',{event:'player-state'},({payload})=>{
       if(payload?.player_id===room.player_id)return;
       onPlayerState?.(payload);
@@ -83,17 +86,17 @@ export function MultiplayerPanel({ isOpen = true, onClose, getLocalState, getSce
     try{const {data,error}=await supabase.rpc('join_tex_room',{p_room_code:code,p_player_name:name.trim()||'Player'});if(error)throw error;const row=Array.isArray(data)?data[0]:data;setRoom({...row,player_name:name.trim()||'Player'});localStorage.setItem('tex3d-player-name',name.trim()||'Player');}
     catch(e){setStatus(e.message||'Could not join room.');}finally{setBusy(false);}
   }
+  function sendChat(e){e?.preventDefault?.();const message=chatDraft.trim().slice(0,240);if(!message||!room||!channelRef.current)return;const payload={id:crypto.randomUUID(),player_id:room.player_id,name:room.player_name||name,message,sent_at:new Date().toISOString()};setChatMessages(current=>[...current,payload].slice(-60));channelRef.current.send({type:'broadcast',event:'chat-message',payload});setChatDraft('');}
   function closePanel(){onClose?.();}
   async function leaveRoom(){
     if(!room)return;
-    const old=room;setRoom(null);setPlayers([]);
+    const old=room;setRoom(null);setPlayers([]);setChatMessages([]);
     const {error}=await supabase.rpc('leave_tex_room',{p_room_id:old.room_id,p_player_id:old.player_id});
     if(error)setStatus(error.message);else setStatus('You left the room.');
   }
 
-  if(!isOpen)return null;
-
-  return <div className="mp-backdrop" role="dialog" aria-modal="true" aria-label="Online multiplayer">
+  return <>
+  {isOpen&&<div className="mp-backdrop" role="dialog" aria-modal="true" aria-label="Online multiplayer">
     <section className="mp-panel">
       <header className="mp-head"><div><b>🌐 ONLINE MULTIPLAYER</b><small>UP TO 3 PLAYERS · SUPABASE REALTIME</small></div><button onClick={closePanel} aria-label="Close">×</button></header>
       {!supabase&&<div className="mp-warning">Supabase setup is not finished yet. Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> in GitHub repository settings before rooms can connect.</div>}
@@ -113,5 +116,7 @@ export function MultiplayerPanel({ isOpen = true, onClose, getLocalState, getSce
       </div>}
       {status&&!room&&<div className="mp-error">{status}</div>}
     </section>
-  </div>;
+  </div>}
+  {room&&<section className="mp-chatbar" aria-label="Room chat"><header><b>ROOM CHAT</b><small>{players.length||1}/3 ONLINE</small></header><div className="mp-chat-messages">{chatMessages.length?chatMessages.map(m=><div className={'mp-chat-message '+(m.player_id===room.player_id?'mine':'')} key={m.id}><b>{m.name}</b><span>{m.message}</span></div>):<p>Room chat ready. Say hello!</p>}</div><form onSubmit={sendChat}><input value={chatDraft} onChange={e=>setChatDraft(e.target.value)} maxLength={240} placeholder="Message your room…" aria-label="Chat message"/><button type="submit" disabled={!chatDraft.trim()}>SEND</button></form></section>}
+  </>;
 }
