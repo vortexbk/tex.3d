@@ -304,6 +304,7 @@ function App(){
   window.addEventListener('keydown',onShortcut);
   return()=>window.removeEventListener('keydown',onShortcut);
  },[selected,gameActive,workspaceMode]);
+ useEffect(()=>{if(!playing)applyAnimation(frame);},[frame,keys,selected,playing]);
  frameRef.current=frame;keysRef.current=keys;playingRef.current=playing;const obj=objects.find(o=>o.id===selected);
  return <div className="app" data-history={historyVersion}><header className="top"><div className="brand"><div className="brandmark">N</div><div><b>TEX 3D</b><small>3D STUDIO</small></div></div><div className="menus" ref={menuRef}>
  <div className="menuwrap"><button className={activeMenu==='File'?'active':''} aria-expanded={activeMenu==='File'} onClick={()=>setActiveMenu(activeMenu==='File'?null:'File')}>File</button>{activeMenu==='File'&&<div className="dropdown" role="menu">
