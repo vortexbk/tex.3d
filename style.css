@@ -75,3 +75,8 @@
 .mp-player-head{padding-top:7px;border-top:1px solid #363d47;color:#aab3c0;font:9px 'DM Mono'}
 .mp-player{display:flex;align-items:center;gap:9px;padding:7px 0;border-bottom:1px solid #2e343d}.mp-avatar{width:25px;height:25px;border-radius:50%;display:grid;place-items:center;background:#4a3740;color:#f1ae82;font:10px 'DM Mono'}.mp-player b{font-size:11px}.mp-player small{margin-left:auto;color:#8a96a4;font:8px 'DM Mono'}
 .mp-hint{margin:0;color:#8d98a7;font-size:10px;line-height:1.5}
+
+/* Player health and helper rewards */
+.game-stats-overlay{position:static;z-index:7;width:100%;padding:9px 10px;background:#151a22eF;border:1px solid #46505e;border-radius:8px;box-shadow:0 8px 25px #0007;color:#edf2f8;pointer-events:none}
+.game-stat-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font:10px 'DM Mono';letter-spacing:.4px}.game-stat-top strong{font-size:13px;color:#f3a18d}.game-health-track{height:8px;margin-top:9px;background:#3a2529;border-radius:10px;overflow:hidden}.game-health-track>div{height:100%;background:linear-gradient(90deg,#e35c5c,#e6a45f);transition:width .2s}
+.game-over{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:12px;padding:12px;background:#38262a;border:1px solid #8a4d53;border-radius:6px}.game-over strong{font:700 14px 'DM Mono';color:#ff9b9b}.game-over span{font:10px Manrope;color:#d4bdc0}.game-over button{pointer-events:auto;border:1px solid #b66b6b;background:#6d3339;color:#fff;border-radius:4px;padding:7px 14px;font:10px 'DM Mono';cursor:pointer}
