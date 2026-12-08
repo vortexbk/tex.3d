@@ -326,10 +326,10 @@ function App(){
   mesh.userData.sculptNeighbours=neighbours.map(x=>Array.from(x));mesh.userData.sculptReady=true;mesh.userData.sculpted=true;
  }
  function sculptAt(event){
-  const root=selectedRef.current,renderer=rendererRef.current,camera=cameraRef.current;if(!root||!root.isMesh||!renderer||!camera)return;root.userData.sculpted=true;
+  const root=selectedRef.current,renderer=rendererRef.current,camera=cameraRef.current;if(!root||!renderer||!camera)return;root.updateWorldMatrix(true,true);root.userData.sculpted=true;
   const rect=renderer.domElement.getBoundingClientRect(),pointer=new THREE.Vector2(((event.clientX-rect.left)/rect.width)*2-1,-((event.clientY-rect.top)/rect.height)*2+1),ray=new THREE.Raycaster();ray.setFromCamera(pointer,camera);
   const meshes=[];root.traverse(o=>{if(o.isMesh&&o.visible){prepareSculptMesh(o);meshes.push(o);}});const hit=ray.intersectObjects(meshes,false)[0];if(!hit)return;
-  const mesh=hit.object,pos=mesh.geometry.attributes.position,inv=mesh.matrixWorld.clone().invert(),center=hit.point.clone().applyMatrix4(inv),normal=hit.face.normal.clone().transformDirection(inv),radius=sculptRef.current.size,strength=sculptRef.current.strength,brush=sculptRef.current.brush,neighbours=mesh.userData.sculptNeighbours||[],old=pos.array,next=old.slice(),scale=mesh.getWorldScale(new THREE.Vector3()).length()/Math.sqrt(3),localRadius=radius/Math.max(.001,scale);
+  const mesh=hit.object,pos=mesh.geometry.attributes.position,inv=mesh.matrixWorld.clone().invert(),center=hit.point.clone().applyMatrix4(inv),normal=hit.face.normal.clone().normalize(),radius=sculptRef.current.size,strength=sculptRef.current.strength,brush=sculptRef.current.brush,neighbours=mesh.userData.sculptNeighbours||[],old=pos.array,next=old.slice(),scale=mesh.getWorldScale(new THREE.Vector3()).length()/Math.sqrt(3),localRadius=radius/Math.max(.001,scale);
   for(let i=0;i<pos.count;i++){const v=new THREE.Vector3(old[i*3],old[i*3+1],old[i*3+2]),d=v.distanceTo(center);if(d>localRadius)continue;const f=Math.pow(1-d/localRadius,2),o=i*3;
    if(brush==='draw'){next[o]+=normal.x*strength*f*.055;next[o+1]+=normal.y*strength*f*.055;next[o+2]+=normal.z*strength*f*.055;}
    else if(brush==='flatten'){v.addScaledVector(normal,-v.clone().sub(center).dot(normal)*strength*f);next[o]=v.x;next[o+1]=v.y;next[o+2]=v.z;}
@@ -337,7 +337,7 @@ function App(){
   }
   old.set(next);pos.needsUpdate=true;mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingSphere();mesh.geometry.computeBoundingBox();sync();
  }
- function toggleSculpt(){const next=!sculptMode;if(next&&(!selectedRef.current||!selectedRef.current.isMesh)){alert('Select a single mesh object (Cube, Sphere, etc.) before Sculpt Mode.');return;}setSculptMode(next);if(next){transformRef.current?.detach();setTool('sculpt');}else{if(selectedRef.current)transformRef.current?.attach(selectedRef.current);setTool('translate');}}
+ function toggleSculpt(){const next=!sculptMode;if(next){const root=selectedRef.current;let hasMesh=false;root?.traverse?.(child=>{if(child.isMesh&&child.geometry?.getAttribute('position'))hasMesh=true;});if(!root||!hasMesh){alert('Select an object that contains a 3D mesh before Sculpt Mode.');return;}}setSculptMode(next);if(next){transformRef.current?.detach();setTool('sculpt');}else{if(selectedRef.current)transformRef.current?.attach(selectedRef.current);setTool('translate');}}
  function setTransform(t){setSculptMode(false);sculptRef.current.enabled=false;setTool(t);transformRef.current?.setMode(t)}
  function updateProp(prop,val){const o=selectedRef.current;if(!o)return;pushHistory();let material=o.material;o.traverse?.(child=>{if(!material&&child.isMesh)material=child.material;});if(prop==='name')o.name=val;else if(prop==='color'&&material?.color)material.color.set(val);else if((prop==='metalness'||prop==='roughness')&&material)material[prop]=Number(val);else if(['x','y','z'].includes(prop))o.position[prop]=Number(val);else if(['rx','ry','rz'].includes(prop))o.rotation[prop.slice(1)]=THREE.MathUtils.degToRad(Number(val));else if(['sx','sy','sz'].includes(prop))o.scale[prop.slice(1)]=Number(val);sync()}
  function setColliderEnabled(enabled){const o=selectedRef.current;if(!o)return;pushHistory();o.userData.collider={...(o.userData.collider||{}),type:'box',enabled};sync()}
